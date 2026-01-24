@@ -1,4 +1,6 @@
-1. O que esse script v3.5 faz, em “blocos lógicos”
+LonoImmune - A transcriptomic analysis pipeline for immune challenges in Lonomia obliqua
+
+1. O que esse script v1.0.0 faz, em “blocos lógicos”
 (A) Setup e parâmetros
 ●	Monta o Drive, define diretórios:
 
@@ -307,15 +309,15 @@ Alguns destaques:
 ○	Baseline de controle versionável.
 
 
-Como isso conversa com o seu v3.5
-Resumindo em termos bem práticos do que você já tem:
-1.	Entrada v3.5
+Como isso conversa com o seu v1.0
+Resumindo em termos bem práticos:
+1.	Entrada v1.0
 
 ○	FASTQs brutos (controle + infectado) →
 
 ○	k-mers imunes + leituras imunes marcadas.
 
-2.	Saída v3.5
+2.	Saída v1.0
 
 ○	immune_kmers.txt.gz (assinatura)
 
