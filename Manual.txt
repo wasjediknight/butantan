@@ -1,0 +1,338 @@
+1. O que esse script v3.5 faz, em “blocos lógicos”
+(A) Setup e parâmetros
+●	Monta o Drive, define diretórios:
+
+○	DIR_CONTROLE, DIR_INFECTADO, OUTPUT_DIR
+
+○	Diretório fixo de baseline do controle: CTRL_BASE_DIR
+
+○	Diretório / arquivo da assinatura imune: IMMUNE_SET_PATH (por K).
+
+●	Define todos os thresholds:
+
+○	Enriquecimento (CPM, log2FC, H, mínimos absolutos).
+
+○	Critério por leitura (READ_IMMUNE_Ks, READ_MIN_FRAC_IMMUNE).
+
+○	Limites de leitura (MAX_READS_COUNT, COUNT_SUBSAMPLE).
+
+●	Liga/desliga:
+
+○	EXPORT_IMMUNE_SET, REUSE_IMMUNE_SET, EXPORT_TOP_KMERS, USE_PIGZ.
+
+●	Cria pastas (OUTPUT_DIR, CACHE_DIR, CTRL_BASE_DIR, IMMUNE_SET_DIR).
+
+●	Usa seed, mas a subamostragem agora é determinística por header, então a seed virou só “compat/histórica”.
+
+________________________________________
+(B) Utilitários de I/O e qualidade
+●	cache_copy_local(src_path)
+ Copia arquivos do Drive para um cache local usando fingerprint (path + size + mtime) → evita reler do Drive se não mudou.
+
+●	open_maybe_gzip_cached(path, mode)
+ Usa o cache e decide entre open ou gzip.open.
+
+●	read_fastq_stream(fp)
+ Iterator 4-linhas (header, seq, +, qual).
+
+●	phred_mean(qstr)
+ Média de Phred.
+
+●	clean_acgt(seq)
+ Normaliza para A/C/G/T.
+
+●	list_fastqs(folder)
+ Lista FASTQs (.fastq, .fq, .fastq.gz, .fq.gz).
+
+●	is_valid_gzip(path)
+ Tenta ler 1 byte; se falhar, marca como corrompido.
+
+Resultado: defesa contra .gz truncado + cache local → ideal para Drive.
+________________________________________
+(C) Detecção de arquivos e log de corrompidos
+Bloco inicial:
+●	Lista todos os arquivos em DIR_CONTROLE e DIR_INFECTADO.
+
+●	Filtra só os .gz válidos.
+
+●	Loga:
+
+○	Quantos válidos / totais.
+
+○	Lista de corrompidos (pulados).
+
+●	Salva isso em arquivos_detectados.txt no OUTPUT_DIR.
+
+Se não tiver nada em nenhum lado, aborta com SystemExit.
+________________________________________
+(D) Baseline de CONTROLE persistente
+Funções
+●	save_control_baseline(counts_ctrl, used_ctrl_reads, total_kmers_ctrl, files_ctrl_list, params_snapshot)
+
+○	Salva:
+
+■	CTRL_BASE_CSV: kmer,count
+
+■	CTRL_BASE_JSON: meta: leituras usadas, total k-mers, lista de arquivos de controle, parâmetros usados.
+
+●	load_control_baseline()
+
+○	Se tiver JSON + CSV, carrega o dicionário de contagens + meta.
+
+Fluxo
+1.	Conta primeiro o INFECTADO:
+ counts_inf, used_inf_reads, total_kmers_inf = count_kmers(DIR_INFECTADO)
+
+2.	Depois o CONTROLE:
+
+○	Se já existir baseline: apenas carrega.
+
+○	Se não existir:
+
+■	Chama count_kmers(DIR_CONTROLE, max_reads=used_inf_reads) para parear o esforço de leitura.
+
+■	Salva baseline em CSV + JSON.
+
+Ou seja: o baseline do controle vira fixo e reusável em outras execuções, mantendo a assinatura imune comparável.
+________________________________________
+(E) Seleção de k-mers imunes + assinatura persistente
+Funções
+●	select_immune_kmers_norm(...)
+
+○	Junta chaves de counts_ctrl ∪ counts_inf.
+
+○	Aplica:
+
+■	Filtros absolutos:
+
+■	c_inf >= MIN_ABS_INF
+
+■	c_ctrl + c_inf >= MIN_ABS_ANY
+
+■	CPM:
+
+■	cpm_inf >= CPM_MIN_INF
+
+■	cpm_ctrl <= CPM_MAX_CTRL
+
+■	log2FC >= LOG2FC_MIN com pseudo (CPM_PSEUDO).
+
+■	shannon_entropy(km) >= H_MIN.
+
+○	Se passar tudo → entra em immune.
+
+●	save_immune_kmers(immune_kmers, IMMUNE_SET_PATH)
+
+○	Só grava se NÃO existir (protege assinatura fixa).
+
+○	Salva immune_kmers em .txt.gz e gera selo .meta.json ao lado:
+
+■	lines, sha256, size, k.
+
+●	load_immune_kmers(IMMUNE_SET_PATH)
+
+○	Lê o .txt.gz em um set.
+
+○	Se achar o .meta.json, confere número de linhas, loga sha256 prefix.
+
+Fluxo
+●	Se REUSE_IMMUNE_SET:
+
+○	Tenta carregar immune_kmers de IMMUNE_SET_PATH.
+
+●	Se não tiver ainda:
+
+○	Calcula immune_kmers = select_immune_kmers_norm(...).
+
+○	Se zero k-mers:
+
+■	Cria aviso_sem_kmers_imunes.txt com sugestões de relaxar thresholds.
+
+■	Sai com SystemExit(0).
+
+○	Se houver:
+
+■	Se REUSE_IMMUNE_SET: salva assinatura fixa no IMMUNE_SET_PATH.
+
+Além disso, por audit trail leve, sempre exporta a assinatura atual também em:
+●	OUTPUT_DIR/immune_kmers.txt.gz.
+
+________________________________________
+(F) Critério por leitura (AND, early exit) + filtragem
+●	is_read_immune(seq, immune_kmers, k, min_hits, min_frac)
+
+○	Limpa para A/C/G/T.
+
+○	total = L - k + 1.
+
+○	req = max(min_hits, ceil(min_frac * total)).
+
+○	Conta hits de k-mers imunes, com early-exit:
+
+■	Se atingir req, já retorna True.
+
+■	Se mesmo com todas posições restantes não conseguir bater req, retorna False cedo.
+
+●	filter_reads_folder(in_folder, out_folder, immune_kmers, k)
+
+○	Para cada FASTQ válido:
+
+■	Aplica filtros de LENGTH_MIN, MIN_MEAN_Q.
+
+■	Checa is_read_immune.
+
+■	Se imune:
+
+■	Escreve no arquivo _immune.fastq.
+
+■	Acumula lengths_immune, qmeans_immune.
+
+○	Retorna:
+
+■	totals, kepts, listas de tamanhos e qualidades.
+
+Fluxo:
+1.	Conta e filtra controle: gera FASTQs com _immune.fastq dentro de controle_filtrado.
+
+2.	Conta e filtra infectado: gera _immune.fastq dentro de infectado_filtrado.
+
+Depois chama pigz_glob para comprimir os .fastq dessas pastas, se pigz estiver disponível.
+________________________________________
+(G) Relatórios em PDF
+Vários PDFs, todos bem pensados:
+●	relatorio_pizzas_enriquecimento.pdf
+
+○	Gráficos de pizza: imune vs estrutural (controle, infectado, geral).
+
+●	relatorio_qualidade_imunes.pdf
+
+○	Histogramas de tamanho e qualidade (Phred) para imunes (ctrl/inf).
+
+○	Barras das medianas (tamanho e qualidade).
+
+●	barras_empilhadas_imune_vs_estrutural.pdf
+
+○	Barras empilhadas absolute counts (imune + estrutural).
+
+○	Escala log automática se tiver skew ≥ 100x.
+
+●	proporcao_leituras_imunes.pdf
+
+○	Barras de % de leituras imunes por grupo.
+
+●	fator_enriquecimento.pdf
+
+○	Barra única com fator de enriquecimento (%IM inf / %IM ctrl).
+
+●	imunes_contagem_pretty.pdf
+
+○	Contagens absolutas de imunes com escala linear ou log “inteligente”.
+
+●	imunes_percent_pretty.pdf
+
+○	% de imunes com labels formatadas.
+
+________________________________________
+(H) CSVs, parâmetros e audit trail
+●	summary_enriquecimento.csv
+
+○	Tabela com:
+
+■	grupo, total_reads, immune_reads, immune_pct para controle, infectado, geral.
+
+○	Tabela de parâmetros da execução (K, thresholds, etc.).
+
+○	Selo da assinatura imune (sha256 prefix + número de linhas).
+
+●	summary_quantis_imunes.csv
+
+○	Quantis de tamanho e qualidade para:
+
+■	Controle (imunes).
+
+■	Infectado (imunes).
+
+○	Usa quantiles_dict com min, p25, p50, p75, max, mean, n.
+
+●	parametros_execucao.json
+
+○	Dump dos diretórios, thresholds, toggles, caminhos, seed…
+
+Ao final, printa caminhos de todos os artefatos gerados, baseline, assinatura, cache.
+________________________________________
+2. Pontos fortes desse v3.5
+Alguns destaques:
+1.	Baseline do controle persistente
+
+○	Evita recálculo caro.
+
+○	Garante comparabilidade entre execuções (se o controle não mudar).
+
+2.	Assinatura imune persistente com selo criptográfico
+
+○	.txt.gz + .meta.json com sha256 + número de linhas.
+
+○	Perfeito para rastreabilidade em artigo (você consegue dizer: “assinatura X, SHA-256 prefixo Y”).
+
+3.	Robustez contra arquivos corrompidos
+
+○	is_valid_gzip + try/except de EOFError → não derruba o pipeline por conta de um FASTQ ruim.
+
+4.	Subamostragem determinística por header
+
+○	accept_by_rate com blake2b em cima do header.
+
+○	Reprodutível: re-rodando com os mesmos arquivos e parâmetros, a mesma leitura cai ou não cai.
+
+5.	Critério por leitura “AND” com early exit eficiente
+
+○	min_hits + min_frac → ajusta o quão “imune” a leitura precisa ser.
+
+○	Early-exit otimiza bastante quando já fica impossível bater o requisito.
+
+6.	Relatórios autoexplicativos / publicáveis
+
+○	Pizzas, barras, QC de tamanho/qualidade, fator de enriquecimento.
+
+○	CSVs compatíveis com R/Excel para análises posteriores.
+
+7.	Auditabilidade extrema
+
+○	Parâmetros salvos em JSON + CSV.
+
+○	Selo da assinatura.
+
+○	Log de arquivos usados e ignorados.
+
+○	Baseline de controle versionável.
+
+
+Como isso conversa com o seu v3.5
+Resumindo em termos bem práticos do que você já tem:
+1.	Entrada v3.5
+
+○	FASTQs brutos (controle + infectado) →
+
+○	k-mers imunes + leituras imunes marcadas.
+
+2.	Saída v3.5
+
+○	immune_kmers.txt.gz (assinatura)
+
+○	*_immune.fastq.gz para cada condição
+
+○	PDFs/CSVs de QC e enriquecimento.
+
+3.	Próxima camada (para achar moléculas)
+ a) Montar/usar um transcriptoma de referência.
+ b) Mapear *_immune.fastq.gz em cada condição para esse transcriptoma.
+ c) Gerar scores imunes por transcrito.
+ d) Predizer ORFs/proteínas.
+ e) Anotar e priorizar:
+
+○	Proteínas imunes clássicas (domínios, BLAST).
+
+○	Peptídeos/AMPs curtos com alta carga e sinal de secreção.
+
+○	Cruzando sempre com o “peso de leituras imunes” e, se quiser, densidade de k-mers imunes.
+
