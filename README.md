@@ -1,5 +1,5 @@
 # butantan
-# Lonomia — ENRIQUECIMENTO v3.5 (Colab + Drive)\n",
+# LonoImmune - A transcriptomic analysis pipeline for immune challenges in Lonomia obliqua \n",
 # - Baseline do CONTROLE persistente (JSON + CSV)\n",
 # - Assinatura imune persistente (TXT.GZ) + selo (.meta.json)\n",
 # - Subamostragem determinística por header\n",
