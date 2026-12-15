@@ -1,0 +1,17 @@
+library,file,total_reads,immune_reads
+Control,lonomiaControl_ACAGTG_L001_R1_good_clean.fastq.gz,9556971,4040
+Control,lonomiaControl_ACAGTG_L002_R1_good_clean.fastq.gz,9577104,4182
+Bac48h,Bac48h_ACAGTG_r1_good_clean.fastq-common.fastq.gz,16061102,2208375
+Bac48h,Bac48h_ACAGTG_r1_good_clean.fastq-unique.fastq.gz,1292301,96619
+Bac72h,Bac72h_GCCAAT_r1_good_clean.fastq-common.fastq.gz,32111064,1045409
+Bac72h,Bac72h_GCCAAT_r1_good_clean.fastq-unique.fastq.gz,2203917,69308
+Lev24h,LEV24h_CGATGT_L001_R1_good_clean.fastq.gz,19991389,224617
+Lev24h,LEV24h_CGATGT_L002_R1_good_clean.fastq.gz,20122434,226461
+Lev48h,Lev48h_TGACCA_r1_good_clean.fastq-common.fastq.gz,3396,26
+Lev48h,Lev48h_TGACCA_r1_good_clean.fastq-unique.fastq.gz,333,5
+Vir24h,Vir24h_CAGATC_L001_R1_good_clean.fastq.gz,13604576,421120
+Vir24h,Vir24h_CAGATC_L002_R1_good_clean.fastq.gz,13720183,424483
+Vir48h,Vir48h_CTTGTA_r1_good_clean.fastq-common.fastq.gz,21121546,741005
+Vir48h,Vir48h_CTTGTA_r1_good_clean.fastq-unique.fastq.gz,1361256,40986
+Vir72h,Vir72h_AGTCAA_r1_good_clean.fastq-common.fastq.gz,19948663,575534
+Vir72h,Vir72h_AGTCAA_r1_good_clean.fastq-unique.fastq.gz,1270364,34245
