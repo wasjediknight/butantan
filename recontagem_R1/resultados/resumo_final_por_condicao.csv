@@ -1,0 +1,9 @@
+condition,challenge,timepoint_h,total_reads,immune_reads,immune_pct,note
+control,control,NA,19134075,8222,0.042970,
+bac48,bacteria,48,17353403,2304994,13.282663,
+bac72,bacteria,72,34314981,1114717,3.248485,
+lev24,yeast,24,40113823,451078,1.124495,
+lev48,yeast,48,3729,31,0.831322,low-depth library
+vir24,virus,24,27324759,845603,3.094640,
+vir48,virus,48,22482802,781991,3.478174,
+vir72,virus,72,21219027,609779,2.873737,
